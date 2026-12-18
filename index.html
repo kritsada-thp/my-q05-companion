@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#10b981" />
+  <title>My Q05 Companion</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body>
+
+  <div id="loginScreen" class="login-screen">
+    <div class="card" style="width:100%; max-width:380px; text-align:center;">
+      <div style="font-size:2.5rem;">⚡🚗</div>
+      <h2 style="margin:8px 0 4px;">My Q05 Companion</h2>
+      <p style="font-size:0.85rem; color:var(--muted); margin-bottom:18px;">
+        ระบบคำนวณชาร์จ EV • บิลไฟย้อนกลับ • สมุดบำรุงรักษา
+      </p>
+      <button class="btn" onclick="loginWithGoogle()" style="margin-bottom:10px;">
+        🔐 เข้าสู่ระบบด้วย Google (Gmail)
+      </button>
+      <button class="btn btn-secondary" onclick="enterDemoMode()">
+        👀 ทดลองใช้งาน (เก็บในเครื่อง Local)
+      </button>
+      <p style="font-size:0.72rem; color:var(--muted); margin-top:14px;">
+        *โหมดทดลองใช้งานจะไม่ส่งข้อมูลเข้า Firebase หรือ Google Drive ของเจ้าของระบบ
+      </p>
+    </div>
+  </div>
+
+  <div id="mainApp" class="hidden">
+    <header>
+      <div class="brand">⚡ My Q05 Companion</div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-secondary btn-sm" onclick="togglePrivacy()">👁️</button>
+        <button class="btn btn-secondary btn-sm" onclick="logout()">ออก</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="card car-hero">
+        <div>
+          <div style="font-weight:700; font-size:1.05rem;" id="carTitle">Changan NEVO Q05</div>
+          <div class="meta">แบต <span id="carBattery">51.9</span> kWh • OBC 7kW • สีเทา</div>
+          <div class="meta privacy-target">ทะเบียน: <span id="carPlate">8ขฒ 42</span></div>
+        </div>
+        <div style="text-align:right;">
+          <div class="chip" id="modeChip">Demo Local</div>
+        </div>
+      </div>
+
+      <section id="tab-charge" class="tab-content active">
+        <div class="card">
+          <h3>⚡ คำนวณงบชาร์จ & เวลา</h3>
+          <label>เลือกผู้ให้บริการ / ประเภทการชาร์จ</label>
+          <select id="providerSelect" onchange="onProviderChange()">
+            <option value="home_13a" data-rate="4.22" data-eff="0.85" data-kw="2.8">🏠 บ้าน: Portable 13A (Loss 15%)</option>
+            <option value="home_7kw" data-rate="4.22" data-eff="0.90" data-kw="7.0">🏠 บ้าน: Wallbox 7kW (Loss 10%)</option>
+            <option value="pluz" data-rate="7.50" data-eff="0.93" data-kw="45">EV Station PluZ (PTT)</option>
+            <option value="ea" data-rate="7.50" data-eff="0.93" data-kw="45">EA Anywhere</option>
+            <option value="elexa" data-rate="7.50" data-eff="0.93" data-kw="45">EleXA (EGAT)</option>
+            <option value="pea" data-rate="7.20" data-eff="0.93" data-kw="45">PEA VOLTA</option>
+            <option value="mea" data-rate="7.50" data-eff="0.93" data-kw="45">MEA EV</option>
+            <option value="evolt" data-rate="7.50" data-eff="0.93" data-kw="45">Evolt</option>
+            <option value="altervim" data-rate="7.50" data-eff="0.93" data-kw="45">Altervim Super Charge</option>
+            <option value="sharge" data-rate="7.50" data-eff="0.93" data-kw="45">SHARGE / ReverSharger</option>
+            <option value="onion" data-rate="7.50" data-eff="0.93" data-kw="45">On-ion</option>
+            <option value="mg" data-rate="7.00" data-eff="0.93" data-kw="45">MG Super Charge</option>
+            <option value="gwm" data-rate="7.00" data-eff="0.93" data-kw="45">GWM Charging Station</option>
+          </select>
+
+          <div class="grid-2">
+            <div>
+              <label>แบตปัจจุบัน (%)</label>
+              <input type="number" id="socStart" value="25" min="0" max="100" oninput="calcCharge()" />
+            </div>
+            <div>
+              <label>เป้าหมาย (%)</label>
+              <input type="number" id="socEnd" value="80" min="1" max="100" oninput="calcCharge()" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>เรทราคา (บาท/หน่วย)</label>
+              <input type="number" id="unitRate" value="4.22" step="0.01" oninput="calcCharge()" />
+            </div>
+            <div>
+              <label>Efficiency (%)</label>
+              <input type="number" id="effPct" value="85" min="50" max="100" oninput="calcCharge()" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>กำลังไฟจริง (kW)</label>
+              <input type="number" id="chargeKw" value="2.8" step="0.1" oninput="calcCharge()" />
+            </div>
+            <div>
+              <label>ส่วนลดคูปอง (บาท)</label>
+              <input type="number" id="discountBaht" value="0" step="1" oninput="calcCharge()" />
+            </div>
+          </div>
+
+          <div class="result-box">
+            <div style="font-size:0.8rem; color:var(--muted);">งบประมาณที่แนะนำ</div>
+            <div class="big privacy-target"><span id="resCost">0</span> บาท</div>
+            <div style="font-size:0.82rem; margin-top:4px;" id="resMeta">ใช้ไฟจากมิเตอร์/ตู้ 0 kWh • ≈ 0 ชม. 0 นาที</div>
+          </div>
+
+          <div class="grid-2">
+            <button class="btn btn-secondary" onclick="copyBudget()">📋 คัดลอกยอดเงิน</button>
+            <button class="btn" onclick="saveChargeLog()">💾 บันทึกการชาร์จ</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-bill" class="tab-content">
+        <div class="card">
+          <h3>📊 คำนวณย้อนกลับจากบิลค่าไฟบ้าน</h3>
+          <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">
+            แยกค่ารถ AC ออกจากค่าไฟบ้านจริง (รองรับกรณีมิเตอร์หมุนช้า)
+          </p>
+          <div class="grid-2">
+            <div>
+              <label>ยอดเงินรวมทั้งบิล (บาท)</label>
+              <input type="number" id="billBaht" placeholder="เช่น 1450" oninput="calcReverseBill()" />
+            </div>
+            <div>
+              <label>หน่วยไฟรวมทั้งบิล (kWh)</label>
+              <input type="number" id="billUnits" placeholder="เช่น 320" oninput="calcReverseBill()" />
+            </div>
+          </div>
+          <div class="stat-row">
+            <span>หน่วยชาร์จ AC สะสมเดือนนี้ (รวม Loss 15%)</span>
+            <strong id="sumAcUnits">0.00 kWh</strong>
+          </div>
+          <div class="stat-row">
+            <span>เรทค่าไฟเฉลี่ยจริงของบิลนี้</span>
+            <strong id="avgBillRate">0.00 บาท/หน่วย</strong>
+          </div>
+          <div class="stat-row">
+            <span>ค่าไฟชาร์จรถ AC (คิดตามหน่วยจริง)</span>
+            <strong style="color:var(--accent);" id="revCarCost">0.00 บาท</strong>
+          </div>
+          <div class="stat-row">
+            <span>หน่วยไฟบ้านสุทธิ (หักรถออก)</span>
+            <strong id="netHomeUnits">0.00 kWh</strong>
+          </div>
+          <div class="stat-row">
+            <span>เทียบฐานค่าไฟบ้านเดิม (900 บาท)</span>
+            <strong id="diffFromBase">0.00 บาท</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>⛽ เทียบประหยัดค่าน้ำมัน (อิงราคาจริง)</h3>
+          <div class="stat-row">
+            <span>ราคาน้ำมันแก๊สโซฮอล์ 95</span>
+            <strong id="fuelPriceDisplay">35.50 บาท/ลิตร</strong>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="refreshFuelPrice()" style="margin-top:8px;">🔄 อัปเดตราคาน้ำมันล่าสุด</button>
+        </div>
+
+        <div class="card">
+          <h3>📝 ประวัติการชาร์จล่าสุด</h3>
+          <div id="chargeHistoryList"></div>
+          <button class="btn btn-secondary" onclick="exportCSV()" style="margin-top:8px;">📤 ส่งออกเป็น CSV</button>
+        </div>
+      </section>
+
+      <section id="tab-maint" class="tab-content">
+        <div class="card">
+          <h3>🛠️ บันทึกค่าบำรุงรักษา & เอกสาร (รูป/PDF)</h3>
+          <label>หมวดหมู่</label>
+          <select id="maintCategory">
+            <option value="Maintenance">เช็กระยะ / ซ่อมบำรุง</option>
+            <option value="Tires">ยาง / ล้อ</option>
+            <option value="Battery12V">แบตเตอรี่ 12V</option>
+            <option value="Wash">ล้างรถ / เคลือบแก้ว</option>
+            <option value="Tax_Insurance">ต่อภาษี / พ.ร.บ. / ประกันภัย</option>
+            <option value="Documents_PDF">เอกสารสำคัญ (PDF)</option>
+            <option value="Warranty">เคลมศูนย์บริการ</option>
+          </select>
+          <div class="grid-2">
+            <div>
+              <label>จำนวนเงิน (บาท)</label>
+              <input type="number" id="maintCost" placeholder="0" />
+            </div>
+            <div>
+              <label>เลขไมล์ (กม.)</label>
+              <input type="number" id="maintOdo" placeholder="เช่น 5000" />
+            </div>
+          </div>
+          <label>รายละเอียด / โน้ต</label>
+          <input type="text" id="maintNote" placeholder="เช่น สลับยาง, เปลี่ยนกรองแอร์" />
+
+          <label>ถ่ายภาพสด หรือแนบไฟล์รูปภาพ / PDF</label>
+          <input type="file" id="maintFile" accept="image/*,application/pdf" capture="environment" />
+
+          <button class="btn" onclick="saveMaintenance()">💾 บันทึก & อัปโหลดเข้า Drive</button>
+        </div>
+
+        <div class="card">
+          <h3>📂 รายการบำรุงรักษา & เอกสาร</h3>
+          <div id="maintHistoryList"></div>
+        </div>
+      </section>
+
+      <section id="tab-car" class="tab-content">
+        <div class="card">
+          <h3>🚗 ข้อมูลรถประจำตัว (Quick Copy)</h3>
+          <div class="stat-row">
+            <span>รุ่นรถ</span><strong>Changan NEVO Q05 (51.9 kWh)</strong>
+          </div>
+          <div class="stat-row">
+            <span>ทะเบียน</span><strong class="privacy-target" id="infoPlate">8ขฒ 42</strong>
+          </div>
+          <div class="stat-row">
+            <span>เลขตัวถัง (VIN)</span>
+            <strong class="privacy-target" id="infoVin">LS6CME0F4TC977415</strong>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('LS6CME0F4TC977415'); alert('คัดลอกเลขตัวถังแล้ว');">📋 คัดลอกเลขตัวถัง</button>
+        </div>
+
+        <div class="card">
+          <h3>🎧 สูตร EQ ลำโพง 9 แบนด์ (Q05 Standard)</h3>
+          <p style="font-size:0.82rem; color:var(--muted); margin:0;">
+            62Hz: <b>+4</b> | 125Hz: <b>+3</b> | 250Hz: <b>+1</b> | 500Hz: <b>-2</b> | 1k: <b>-1</b> | 2k: <b>+1</b> | 4k: <b>+2</b> | 8k: <b>+3</b> | 16k: <b>+4</b>
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <nav class="bottom-nav">
+      <button class="nav-item active" onclick="switchTab('charge', this)"><span>⚡</span>ชาร์จ</button>
+      <button class="nav-item" onclick="switchTab('bill', this)"><span>📊</span>บิลไฟ</button>
+      <button class="nav-item" onclick="switchTab('maint', this)"><span>🛠️</span>บำรุงรักษา</button>
+      <button class="nav-item" onclick="switchTab('car', this)"><span>🚗</span>รถของฉัน</button>
+    </nav>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+  </script>
+</body>
+</html>
