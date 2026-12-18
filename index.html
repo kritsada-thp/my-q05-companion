@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="nevo-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#05070c" />
+  <title>My Q05</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2305070c'/%3E%3Cpath d='M36 10L16 36h14l-2 18 20-26H34z' fill='%2334d399'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body>
+
+  <!-- Login -->
+  <main id="loginScreen" class="login-wrap">
+    <div class="login-top">
+      <div class="login-pill">NEVO Q05 • v6.4</div>
+      <h1>My Q05</h1>
+      <p>EV Charge • Reverse Bill • Loan & Car Vault</p>
+    </div>
+
+    <div class="login-actions">
+      <div class="login-card">
+        <div class="seg" style="margin-bottom:12px;">
+          <button id="loginTabGoogle" class="seg-btn active">Google (Gmail)</button>
+          <button id="loginTabEmail" class="seg-btn">อีเมล / รหัสผ่าน</button>
+        </div>
+
+        <div id="googleLoginPane">
+          <button id="btnGoogleLogin" class="btn btn-primary">เข้าสู่ระบบด้วย Google</button>
+          <div class="login-hint">*หากเปิดบน iPhone PWA แล้วเด้งหลุด แนะนำใช้แท็บ "อีเมล / รหัสผ่าน"</div>
+        </div>
+
+        <div id="emailLoginPane" class="hidden">
+          <label for="authEmail">อีเมล</label>
+          <input id="authEmail" type="email" placeholder="name@example.com" />
+          <label for="authPassword">รหัสผ่าน</label>
+          <input id="authPassword" type="password" placeholder="อย่างน้อย 6 ตัวอักษร" />
+          <div class="grid-2">
+            <button id="btnEmailSignIn" class="btn btn-primary">เข้าสู่ระบบ</button>
+            <button id="btnEmailSignUp" class="btn btn-ghost">สมัครใหม่</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="btnDemoLogin" class="btn btn-ghost">ทดลองใช้งาน (Local)</button>
+    </div>
+  </main>
+
+  <!-- Main App -->
+  <div id="mainApp" class="hidden">
+    <header>
+      <div class="brand">My <span>Q05</span></div>
+      <div class="hdr-right">
+        <span id="modeBadge" class="badge">LOCAL</span>
+        <button id="btnPrivacy" class="pill-btn">ซ่อนเลข</button>
+        <button id="btnOpenSettings" class="icon-btn" title="ตั้งค่า">⚙️</button>
+        <button id="btnLogout" class="pill-btn">ออก</button>
+      </div>
+    </header>
+
+    <div class="container">
+
+      <!-- Smart Reminders (shown on Home only) -->
+      <div id="homeReminders"></div>
+
+      <!-- TAB 1: HOME -->
+      <section id="tab-home" class="tab active">
+        <div class="hero-car">
+          <div class="hero-top">
+            <div>
+              <div id="carTitle" class="hero-name"></div>
+              <div id="carSub" class="hero-sub num"></div>
+            </div>
+            <span class="badge">51.9 kWh</span>
+          </div>
+          <div class="car-stage">
+            <img id="carImg" src="./assets/nevo-q05-grey.png" alt="Changan NEVO Q05" />
+          </div>
+        </div>
+
+        <!-- Lifetime KPI -->
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-label">ประหยัดค่าน้ำมันสะสม</div>
+            <div id="homeSaved" class="kpi-val accent privacy">0 ฿</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">ค่างวดที่ส่งแล้ว</div>
+            <div id="homeLoanProgress" class="kpi-val ice">0 / 84</div>
+          </div>
+        </div>
+
+        <!-- Separate Dashboard Update Card (Odometer & kWh/100km) -->
+        <div class="card">
+          <div class="card-title">
+            <span>อัปเดตหน้าปัดรถ (เลขไมล์ & อัตราสิ้นเปลือง)</span>
+            <span id="dashUpdatedBadge" class="badge">-</span>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="dashOdo">เลขไมล์ปัจจุบัน (กม.)</label>
+              <input id="dashOdo" type="number" placeholder="เช่น 6500" style="margin-bottom:8px;" />
+            </div>
+            <div>
+              <label for="dashKwh100">เฉลี่ย (kWh/100km)<button type="button" class="help-btn" data-help="ดูตัวเลขกินไฟเฉลี่ยจากหน้าจอรถ ระบบจะเอาไปใช้คำนวณต้นทุนในหน้าบิลไฟให้อัตโนมัติ">?</button></label>
+              <input id="dashKwh100" type="number" step="0.1" value="16.0" style="margin-bottom:8px;" />
+            </div>
+          </div>
+          <button id="btnSaveDashStats" class="btn btn-primary btn-sm" style="width:100%;">อัปเดตข้อมูลหน้าปัด</button>
+        </div>
+
+        <div class="shortcut-grid">
+          <button class="shortcut-card" data-goto="charge" data-mode="home">
+            <div class="shortcut-ico">🏠</div>
+            <div class="shortcut-title">ชาร์จบ้าน AC</div>
+            <div class="shortcut-desc">กรอกแค่ % เริ่ม–จบ</div>
+          </button>
+          <button class="shortcut-card" data-goto="charge" data-mode="dc">
+            <div class="shortcut-ico">⚡</div>
+            <div class="shortcut-title">ชาร์จตู้ DC</div>
+            <div class="shortcut-desc">คำนวณงบ 15 ค่าย</div>
+          </button>
+          <button class="shortcut-card" data-goto="bill">
+            <div class="shortcut-ico">📊</div>
+            <div class="shortcut-title">บิลไฟย้อนกลับ</div>
+            <div class="shortcut-desc">ดึงไมล์ & แนวโน้ม</div>
+          </button>
+          <button class="shortcut-card" data-goto="loan">
+            <div class="shortcut-ico">💳</div>
+            <div class="shortcut-title">ค่างวด & สลิป</div>
+            <div class="shortcut-desc">เก็บสลิปเข้า Drive</div>
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <span>แก๊สโซฮอล์ 95 (อัปเดต 06:00 น.)</span>
+            <strong id="homeFuelPrice" class="num">35.50 ฿</strong>
+          </div>
+          <div class="row">
+            <span>หน่วย AC บ้านสะสม</span>
+            <strong id="homeAcKwh" class="num accent">0.0 kWh</strong>
+          </div>
+          <div class="row">
+            <span>เลขไมล์ล่าสุด</span>
+            <strong id="homeLatestOdo" class="num">- กม.</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CHARGE -->
+      <section id="tab-charge" class="tab">
+        <div class="card">
+          <div class="seg">
+            <button id="segHome" class="seg-btn active">🏠 ชาร์จบ้าน (AC)</button>
+            <button id="segDc" class="seg-btn">⚡ ชาร์จตู้ (DC)</button>
+          </div>
+
+          <div class="gauge-box">
+            <div class="gauge-head">
+              <div>
+                <div style="font-size:0.7rem;color:var(--muted);">เริ่มต้น</div>
+                <div id="gaugeStartLbl" class="gauge-pct num">25%</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:0.7rem;color:var(--muted);">จบที่</div>
+                <div id="gaugeEndLbl" class="gauge-pct end num">80%</div>
+              </div>
+            </div>
+            <div class="gauge-track">
+              <div id="gaugeFill" class="gauge-fill"></div>
+            </div>
+            <div class="chip-row">
+              <button class="chip-btn" data-target="70">70%</button>
+              <button class="chip-btn active" data-target="80">80%</button>
+              <button class="chip-btn" data-target="90">90%</button>
+              <button class="chip-btn" data-target="100">100%</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label for="socStart">แบตเริ่มต้น (%)</label>
+              <input id="socStart" type="number" value="25" min="0" max="100" />
+            </div>
+            <div>
+              <label for="socEnd">จบที่ (%)</label>
+              <input id="socEnd" type="number" value="80" min="1" max="100" />
+            </div>
+          </div>
+
+          <label for="socEndRange">เลื่อนเป้าหมาย</label>
+          <input id="socEndRange" type="range" min="5" max="100" value="80" />
+
+          <div id="dcFields" class="hidden">
+            <label for="providerSelect">ผู้ให้บริการตู้ชาร์จ</label>
+            <select id="providerSelect"></select>
+            <div class="grid-2">
+              <div><label for="unitRate">บาท / หน่วย</label><input id="unitRate" type="number" step="0.01" /></div>
+              <div>
+                <label for="effPct">ประสิทธิภาพ (%)<button type="button" class="help-btn" data-help="ความคุ้มค่าตอนไฟไหลเข้าแบต ตู้ DC เสียเปล่าประมาณ 7% (93%)">?</button></label>
+                <input id="effPct" type="number" min="50" max="100" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div><label for="chargeKw">กำลังไฟ (kW)</label><input id="chargeKw" type="number" step="0.1" /></div>
+              <div><label for="discountBaht">ส่วนลด (บาท)</label><input id="discountBaht" type="number" value="0" min="0" /></div>
+            </div>
+          </div>
+
+          <div class="readout">
+            <div>
+              <div style="font-size:0.72rem;color:var(--muted);">
+                <span id="readoutLabel">หน่วยไฟบ้าน (รวม Loss 15%)</span>
+                <button type="button" class="help-btn" data-help="ชาร์จปลั๊กพ่วง 13A ที่บ้านจะมีไฟสูญเสียเป็นความร้อนประมาณ 15% แอปคำนวณบวกให้เรียบร้อยแล้ว">?</button>
+              </div>
+              <div id="resPrimary" class="big-price">33.58 kWh</div>
+            </div>
+            <div id="resMeta" class="readout-meta num">-</div>
+          </div>
+
+          <div class="grid-2">
+            <button id="btnCopyBudget" class="btn btn-ghost">คัดลอก</button>
+            <button id="btnSaveCharge" class="btn btn-primary">บันทึกรายการ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: REVERSE BILL (Auto-uses dashboard Odo & kWh/100km) -->
+      <section id="tab-bill" class="tab">
+        <div class="card">
+          <div class="card-title">
+            <span>คำนวณย้อนกลับจากบิลการไฟฟ้า</span>
+            <button id="btnAddCalendar" class="btn btn-ghost btn-sm">📅 เตือนในปฏิทิน</button>
+          </div>
+
+          <div class="grid-2">
+            <div><label for="billMonth">รอบบิลเดือน</label><input id="billMonth" type="month" /></div>
+            <div><label for="billDate">วันที่บิลออก / จดมิเตอร์</label><input id="billDate" type="date" /></div>
+          </div>
+
+          <div class="grid-2">
+            <div><label for="billBaht">ยอดเงินทั้งบิล (บาท)</label><input id="billBaht" type="number" placeholder="เช่น 1450" /></div>
+            <div><label for="billUnits">หน่วยรวมทั้งบิล (kWh)</label><input id="billUnits" type="number" placeholder="เช่น 320" /></div>
+          </div>
+
+          <div class="split-bar">
+            <div id="splitEv" class="split-ev" style="width:0%"></div>
+            <div id="splitHome" class="split-home" style="width:100%"></div>
+          </div>
+          <div class="split-legend">
+            <span id="legendEv">รถ EV AC: 0%</span>
+            <span id="legendHome">บ้าน: 100%</span>
+          </div>
+
+          <div style="margin:12px 0;">
+            <div class="row"><span>อ้างอิงหน้าปัดล่าสุด</span><strong id="billDashRef" class="num">- กม. • 16.0 kWh/100km</strong></div>
+            <div class="row"><span>ระยะทางวิ่งจริงรอบบิลนี้</span><strong id="cycleDistKm" class="num accent">0 กม.</strong></div>
+            <div class="row"><span>หน่วย AC บ้านในรอบบิล</span><strong id="sumAcUnits" class="num">0.00 kWh</strong></div>
+            <div class="row"><span>หน่วย DC ข้างนอกในรอบบิล</span><strong id="sumDcUnits" class="num ice">0.00 kWh</strong></div>
+            <div class="row"><span>เรทค่าไฟเฉลี่ยจริงของบิล</span><strong id="avgBillRate" class="num">0.00 ฿/kWh</strong></div>
+            <div class="row"><span>จ่ายค่ารถ AC จริงไป</span><strong id="revCarCost" class="num accent">0.00 ฿</strong></div>
+            <div class="row"><span>ค่าไฟบ้านสุทธิ</span><strong id="revHomeCost" class="num ice">0.00 ฿</strong></div>
+            <div class="row"><span id="baseBillLabel">เทียบฐานบิลเดิม (900 ฿)</span><strong id="diffFromBase" class="num">0.00 ฿</strong></div>
+            <div class="row"><span>ประสิทธิภาพการชาร์จจริง</span><strong id="realEffPct" class="num">-</strong></div>
+          </div>
+
+          <div class="grid-2">
+            <button id="btnShareSummary" class="btn btn-ghost">📋 คัดลอกส่ง LINE</button>
+            <button id="btnSaveBill" class="btn btn-primary">บันทึกบิลเดือนนี้</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-label">ต้นทุน EV (บาท/กม.)</div>
+            <div id="evCostPerKm" class="kpi-val accent">0.00 ฿</div>
+            <div id="evKmPerBaht" class="list-sub num">≈ - กม. ต่อ 1 บาท</div>
+          </div>
+          <div class="kpi-box">
+            <div id="iceCompareLabel" class="kpi-label">รถน้ำมัน (12 กม./L)</div>
+            <div id="iceCostPerKm" class="kpi-val ice">2.96 ฿</div>
+            <div id="iceKmPerBaht" class="list-sub num">≈ - กม. ต่อ 1 บาท</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>แนวโน้มความประหยัดรายเดือน (บาท)</span></div>
+          <div id="savingsTrendChart" class="trend-chart"></div>
+          <div id="billHistoryList" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>ประวัติการชาร์จ</span>
+            <button id="btnExportCsv" class="btn btn-ghost btn-sm">Export CSV</button>
+          </div>
+          <div id="chargeHistoryList"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: LOAN / INSTALLMENTS -->
+      <section id="tab-loan" class="tab">
+        <div class="card">
+          <div class="card-title">
+            <span>สรุปการผ่อนค่างวด</span>
+            <span id="loanPctBadge" class="badge">0%</span>
+          </div>
+          <div class="split-bar">
+            <div id="loanProgressBar" class="split-ev" style="width:0%"></div>
+          </div>
+          <div class="split-legend" style="margin-bottom:10px;">
+            <span id="loanPaidLabel">จ่ายแล้ว: 0 งวด</span>
+            <span id="loanRemainLabel">เหลือ: 84 งวด</span>
+          </div>
+          <div class="row"><span>ยอดจ่ายสะสมทั้งหมด</span><strong id="loanTotalPaid" class="num accent privacy">0 ฿</strong></div>
+          <div class="row"><span>ยอดคงเหลือโดยประมาณ</span><strong id="loanTotalRemain" class="num ice privacy">0 ฿</strong></div>
+          <div class="row">
+            <span>ไฟแนนซ์ / เลขที่สัญญา</span>
+            <strong id="loanBankInfo" class="num">-</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span id="loanFormTitle">บันทึกการชำระค่างวด & สลิป</span>
+            <button id="btnCancelLoanEdit" class="btn btn-ghost btn-sm hidden">ยกเลิกแก้ไข</button>
+          </div>
+          <div class="grid-2">
+            <div><label for="loanNo">งวดที่</label><input id="loanNo" type="number" min="1" placeholder="1" /></div>
+            <div><label for="loanPayDate">วันที่โอน</label><input id="loanPayDate" type="date" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label for="loanAmount">ยอดโอน (บาท)</label><input id="loanAmount" type="number" placeholder="8950" /></div>
+            <div><label for="loanNote">หมายเหตุ</label><input id="loanNote" type="text" placeholder="โอนผ่าน K PLUS" /></div>
+          </div>
+          <label for="loanSlipFile">แนบสลิปโอนเงิน (แยกเก็บโฟลเดอร์ Installments ใน Drive)</label>
+          <input id="loanSlipFile" type="file" accept="image/*,application/pdf" />
+          <button id="btnSaveLoan" class="btn btn-primary">บันทึกงวด & อัปโหลดสลิป</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>ประวัติการส่งงวด</span></div>
+          <div id="loanHistoryList"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: MAINTENANCE -->
+      <section id="tab-maint" class="tab">
+        <div class="card">
+          <div class="card-title">
+            <span id="maintFormTitle">บันทึกดูแลรถ & เอกสาร</span>
+            <button id="btnCancelMaintEdit" class="btn btn-ghost btn-sm hidden">ยกเลิกแก้ไข</button>
+          </div>
+          <label for="maintCategory">หมวดหมู่</label>
+          <select id="maintCategory"></select>
+          <div class="grid-2">
+            <div><label for="maintCost">จำนวนเงิน (บาท)</label><input id="maintCost" type="number" placeholder="0" /></div>
+            <div><label for="maintOdo">เลขไมล์ (กม.)</label><input id="maintOdo" type="number" placeholder="5000" /></div>
+          </div>
+          <label for="maintNote">รายละเอียด</label>
+          <input id="maintNote" type="text" placeholder="สลับยาง, ประกันภัยชั้น 1" />
+          <label for="maintFile">ถ่ายรูปสด / แนบ PDF</label>
+          <input id="maintFile" type="file" accept="image/*,application/pdf" capture="environment" />
+          <button id="btnSaveMaint" class="btn btn-primary">บันทึก & อัปโหลด Drive</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>รายการดูแลรถทั้งหมด</span>
+            <button id="btnPrintPdf" class="btn btn-ghost btn-sm">🖨️ พิมพ์ / PDF</button>
+          </div>
+          <div id="maintHistoryList"></div>
+        </div>
+      </section>
+
+      <!-- TAB 6: SETTINGS (Opened via ⚙️ icon in header) -->
+      <section id="tab-settings" class="tab">
+        <div class="card">
+          <div class="card-title"><span>🎨 เลือกธีมสีแอป (10 ธีม)</span></div>
+          <div id="themeGrid" class="theme-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>ตั้งค่าคำนวณบิลไฟ & การแจ้งเตือน</span></div>
+          <div class="grid-2">
+            <div><label for="setIceKmPerL">รถน้ำมันอ้างอิง (กม./L)</label><input id="setIceKmPerL" type="number" step="0.5" value="12" /></div>
+            <div><label for="setHomeBaseBill">ฐานบิลไฟบ้านเดิม (฿)</label><input id="setHomeBaseBill" type="number" value="900" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label for="setBillDay">วันจดมิเตอร์ทุกเดือน</label><input id="setBillDay" type="number" min="1" max="28" value="18" /></div>
+            <div><label for="setNextServiceKm">รอบเช็กระยะถัดไป (กม.)</label><input id="setNextServiceKm" type="number" value="10000" /></div>
+          </div>
+          <label for="setTaxExpire">วันหมดอายุภาษี / พ.ร.บ. / ประกัน</label>
+          <input id="setTaxExpire" type="date" />
+          <button id="btnSaveGeneralSettings" class="btn btn-primary">บันทึกการตั้งค่าบิล & แจ้งเตือน</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>ตั้งค่าสัญญาไฟแนนซ์ (ค่างวด)</span></div>
+          <div class="grid-2">
+            <div><label for="setLoanBank">ชื่อไฟแนนซ์ / ธนาคาร</label><input id="setLoanBank" type="text" placeholder="เช่น TTB / กรุงศรี" /></div>
+            <div><label for="setLoanContract">เลขที่สัญญา</label><input id="setLoanContract" type="text" placeholder="เช่น 123-456789" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label for="setLoanMonthly">ค่างวด/เดือน (฿)</label><input id="setLoanMonthly" type="number" value="8950" /></div>
+            <div><label for="setLoanTotalMonths">จำนวนงวดทั้งหมด</label><input id="setLoanTotalMonths" type="number" value="84" /></div>
+          </div>
+          <label for="setLoanDueDay">วันครบกำหนดชำระทุกเดือน (1-28)</label>
+          <input id="setLoanDueDay" type="number" min="1" max="28" value="5" />
+          <button id="btnSaveLoanSettings" class="btn btn-primary">บันทึกสัญญาไฟแนนซ์</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>ข้อมูลรถ, แบต 12V & สำรองข้อมูล</span>
+            <button id="btnCopyVin" class="btn btn-ghost btn-sm">คัดลอก VIN</button>
+          </div>
+          <div class="row"><span>ทะเบียน</span><strong id="infoPlate" class="privacy"></strong></div>
+          <div class="row"><span>VIN</span><strong id="infoVin" class="privacy num"></strong></div>
+          <div class="grid-2" style="margin-top:10px;">
+            <input id="batt12vInput" type="number" step="0.1" placeholder="แรงดัน 12V เช่น 12.6" style="margin-bottom:0;" />
+            <button id="btnSave12v" class="btn btn-ghost">บันทึก 12V</button>
+          </div>
+          <div id="batt12vStatus" style="font-size:0.78rem;color:var(--muted);margin-top:8px;"></div>
+
+          <div class="grid-2" style="margin-top:12px;">
+            <button id="btnBackupJson" class="btn btn-ghost btn-sm" style="width:100%;">💾 สำรอง JSON</button>
+            <label class="btn btn-ghost btn-sm" style="width:100%;text-align:center;margin:0;display:block;cursor:pointer;">
+              📂 กู้คืน JSON
+              <input id="restoreJsonInput" type="file" accept="application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Floating Bottom Nav -->
+    <div class="nav-wrap">
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="home"><span>🏠</span>หน้าหลัก</button>
+        <button class="nav-btn" data-tab="charge"><span>⚡</span>ชาร์จ</button>
+        <button class="nav-btn" data-tab="bill"><span>📊</span>บิลไฟ</button>
+        <button class="nav-btn" data-tab="loan"><span>💳</span>ค่างวด</button>
+        <button class="nav-btn" data-tab="maint"><span>🛠️</span>ดูแลรถ</button>
+      </nav>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
