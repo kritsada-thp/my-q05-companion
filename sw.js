@@ -1,4 +1,4 @@
-const CACHE_NAME = 'q05-companion-v5';
+const CACHE_NAME = 'q05-companion-v6';
 const ASSETS = [
   './',
   './index.html',
