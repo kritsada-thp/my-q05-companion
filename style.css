@@ -461,3 +461,15 @@ input[type="file"] { font-size: 0.78rem; padding: 9px; }
 }
 .nav-btn span { font-size: 1.15rem; }
 .nav-btn.active { background: var(--glass-strong); color: var(--accent); }
+.grid-2 > * {
+  min-width: 0;
+}
+
+input[type="month"],
+input[type="date"] {
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  -webkit-appearance: none;
+  appearance: none;
+}
