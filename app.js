@@ -147,14 +147,24 @@
     });
   }
 
-  function loginGoogle() {
-    if (!window.firebase || !firebase.apps.length) {
-      alert("ไม่พบการตั้งค่า Firebase");
-      return;
-    }
-    const provider = new firebase.auth.GoogleAuthProvider();
-    firebase.auth().signInWithRedirect(provider).catch((err) => alert(err.message));
+  async function loginGoogle() {
+  if (!window.firebase || !firebase.apps.length) {
+    alert("ไม่พบการตั้งค่า Firebase");
+    return;
   }
+  const provider = new firebase.auth.GoogleAuthProvider();
+  try {
+    // ในโหมด PWA มือถือ Popup จะรักษา Session ได้ดีกว่า Redirect
+    await firebase.auth().signInWithPopup(provider);
+  } catch (err) {
+    // กรณีเบราว์เซอร์บล็อก Popup ค่อยสลับไปใช้ Redirect
+    if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment") {
+      firebase.auth().signInWithRedirect(provider);
+    } else {
+      alert("ล็อกอินไม่สำเร็จ: " + err.message);
+    }
+  }
+}
 
   function enterDemoMode() {
     state.isDemo = true;
