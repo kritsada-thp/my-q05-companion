@@ -368,7 +368,9 @@
     $("sumDcUnits").textContent = `${dcUnits.toFixed(2)} kWh`;
     $("homeAcKwh").textContent = `${totalAcAll.toFixed(1)} kWh`;
 
-    const icePerKm = state.fuelPrice / CFG.ICE_KM_PER_LITER;
+    const iceKmPerL = Number($("iceKmPerL")?.value) || CFG.ICE_KM_PER_LITER;
+    const evKmPerKwh = Number($("evKmPerKwh")?.value) || CFG.EV_KM_PER_KWH;
+    const icePerKm = state.fuelPrice / iceKmPerL;
     $("iceCostPerKm").textContent = `${icePerKm.toFixed(2)} ฿/กม.`;
 
     const estKmAll = (totalAcAll + totalDcAll) * CFG.EV_KM_PER_KWH;
