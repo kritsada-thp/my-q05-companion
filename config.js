@@ -1,5 +1,5 @@
 window.APP_CONFIG = {
-  APP_NAME: "My Q05 Companion",
+  APP_NAME: "My Q05",
   ADMIN_EMAILS: [
     "kritsada.do@thailandpost.com",
     "kritsada73.thp@gmail.com"
@@ -19,21 +19,41 @@ window.APP_CONFIG = {
   GAS_URL: "https://script.google.com/macros/s/AKfycbycgLoAmTdhIrjnXk9MHWy9cThktf6GvapggqsqId5mXrkR_0uxzQlnveSAM3pi5xB5/exec",
   GAS_SECRET: "Q05_v8K9mP2xR7nT4wL6zB3cF5hJ1yD9",
 
-  DEFAULT_CAR: {
-    id: "nevo_q05",
+  CAR: {
     name: "Changan NEVO Q05",
     plate: "8ขฒ 42",
     vin: "LS6CME0F4TC977415",
     batteryKwh: 51.9,
     obcKw: 7.0,
     color: "Grey",
-    efficiency: {
-      dc: 0.93,
-      ac7kw: 0.90,
-      ac13a: 0.85
-    }
+    eqPreset: "62:+4 | 125:+3 | 250:+1 | 500:-2 | 1k:-1 | 2k:+1 | 4k:+2 | 8k:+3 | 16k:+4"
   },
 
   HOME_BASE_BILL: 900,
-  HOME_BASE_UNITS: 200
+
+  PROVIDERS: [
+    { id: "home_13a", name: "บ้าน • Portable 13A", rate: 4.22, eff: 0.85, kw: 2.8, isHome: true },
+    { id: "home_7kw", name: "บ้าน • Wallbox 7kW", rate: 4.22, eff: 0.90, kw: 7.0, isHome: true },
+    { id: "pluz", name: "EV Station PluZ", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "ea", name: "EA Anywhere", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "elexa", name: "EleXA", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "pea", name: "PEA VOLTA", rate: 7.20, eff: 0.93, kw: 45 },
+    { id: "mea", name: "MEA EV", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "evolt", name: "Evolt", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "altervim", name: "Altervim", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "sharge", name: "SHARGE / ReverSharger", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "onion", name: "On-ion", rate: 7.50, eff: 0.93, kw: 45 },
+    { id: "mg", name: "MG Super Charge", rate: 7.00, eff: 0.93, kw: 45 },
+    { id: "gwm", name: "GWM Charging", rate: 7.00, eff: 0.93, kw: 45 }
+  ],
+
+  MAINT_CATEGORIES: [
+    { id: "Maintenance", label: "เช็กระยะ / ซ่อมบำรุง" },
+    { id: "Tires", label: "ยาง / ล้อ" },
+    { id: "Battery12V", label: "แบตเตอรี่ 12V" },
+    { id: "Wash", label: "ล้างรถ / เคลือบแก้ว" },
+    { id: "Tax_Insurance", label: "ภาษี / พ.ร.บ. / ประกัน" },
+    { id: "Documents_PDF", label: "เอกสาร PDF" },
+    { id: "Warranty", label: "เคลมศูนย์บริการ" }
+  ]
 };
