@@ -1,252 +1,345 @@
-let isDemo = true;
-let currentUser = null;
-let db = null;
-let charges = [];
-let maints = [];
-let lastCalcCost = 0;
+(() => {
+  const CFG = window.APP_CONFIG;
+  const $ = (id) => document.getElementById(id);
 
-function initFirebase() {
-  if (window.APP_CONFIG.FIREBASE.apiKey !== "YOUR_API_KEY") {
-    firebase.initializeApp(window.APP_CONFIG.FIREBASE);
-    db = firebase.database();
-    firebase.auth().onAuthStateChanged(user => {
+  const state = {
+    isDemo: true,
+    user: null,
+    db: null,
+    charges: [],
+    maints: [],
+    lastCost: 0
+  };
+
+  function init() {
+    populateSelects();
+    populateCarInfo();
+    bindEvents();
+    initFirebase();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  }
+
+  function populateSelects() {
+    $("providerSelect").innerHTML = CFG.PROVIDERS.map(
+      (p) => `<option value="${p.id}">${p.name}</option>`
+    ).join("");
+
+    $("maintCategory").innerHTML = CFG.MAINT_CATEGORIES.map(
+      (c) => `<option value="${c.id}">${c.label}</option>`
+    ).join("");
+
+    applyProvider(CFG.PROVIDERS[0]);
+  }
+
+  function populateCarInfo() {
+    const c = CFG.CAR;
+    $("carTitle").textContent = c.name;
+    $("carSub").textContent = `${c.batteryKwh} kWh • OBC ${c.obcKw}kW • ${c.plate}`;
+    $("infoModel").textContent = c.name;
+    $("infoBattery").textContent = `${c.batteryKwh} kWh`;
+    $("infoPlate").textContent = c.plate;
+    $("infoVin").textContent = c.vin;
+    $("eqPreset").textContent = c.eqPreset;
+  }
+
+  function bindEvents() {
+    $("btnGoogleLogin").addEventListener("click", loginGoogle);
+    $("btnDemoLogin").addEventListener("click", enterDemoMode);
+    $("btnLogout").addEventListener("click", logout);
+    $("btnPrivacy").addEventListener("click", () => {
+      document.querySelectorAll(".privacy").forEach((el) => el.classList.toggle("blur"));
+    });
+
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab, btn));
+    });
+
+    $("providerSelect").addEventListener("change", (e) => {
+      const p = CFG.PROVIDERS.find((x) => x.id === e.target.value);
+      if (p) applyProvider(p);
+    });
+
+    ["socStart", "socEnd", "unitRate", "effPct", "chargeKw", "discountBaht"].forEach((id) => {
+      $(id).addEventListener("input", calcCharge);
+    });
+
+    $("btnCopyBudget").addEventListener("click", () => {
+      navigator.clipboard.writeText(String(state.lastCost));
+    });
+    $("btnSaveCharge").addEventListener("click", saveCharge);
+
+    ["billBaht", "billUnits"].forEach((id) => {
+      $(id).addEventListener("input", calcReverseBill);
+    });
+
+    $("btnRefreshFuel").addEventListener("click", refreshFuelPrice);
+    $("btnExportCsv").addEventListener("click", exportCSV);
+    $("btnSaveMaint").addEventListener("click", saveMaintenance);
+    $("btnCopyVin").addEventListener("click", () => {
+      navigator.clipboard.writeText(CFG.CAR.vin);
+    });
+  }
+
+  function initFirebase() {
+    if (!window.firebase || !CFG.FIREBASE.apiKey) return;
+    firebase.initializeApp(CFG.FIREBASE);
+    state.db = firebase.database();
+    firebase.auth().onAuthStateChanged((user) => {
       if (user) {
-        currentUser = user;
-        isDemo = false;
-        showApp(`Cloud: ${user.email.split('@')[0]}`);
+        state.user = user;
+        state.isDemo = false;
+        showApp(user.email.split("@")[0]);
         loadData();
       }
     });
   }
-}
 
-function loginWithGoogle() {
-  if (!firebase.apps.length) {
-    alert("กรุณาใส่ค่า Firebase Config ในไฟล์ config.js ก่อน หรือกดโหมดทดลองใช้งาน");
-    return;
+  function loginGoogle() {
+    if (!window.firebase || !firebase.apps.length) {
+      alert("ไม่พบการตั้งค่า Firebase");
+      return;
+    }
+    const provider = new firebase.auth.GoogleAuthProvider();
+    firebase.auth().signInWithPopup(provider).catch((err) => alert(err.message));
   }
-  const provider = new firebase.auth.GoogleAuthProvider();
-  firebase.auth().signInWithPopup(provider).catch(err => alert(err.message));
-}
 
-function enterDemoMode() {
-  isDemo = true;
-  currentUser = { uid: 'demo_local' };
-  showApp("Demo Local");
-  loadData();
-}
-
-function showApp(chipText) {
-  document.getElementById('loginScreen').classList.add('hidden');
-  document.getElementById('mainApp').classList.remove('hidden');
-  document.getElementById('modeChip').textContent = chipText;
-  calcCharge();
-}
-
-function logout() {
-  if (!isDemo && firebase.apps.length) firebase.auth().signOut();
-  location.reload();
-}
-
-function switchTab(id, el) {
-  document.querySelectorAll('.tab-content').forEach(s => s.classList.remove('active'));
-  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-  document.getElementById('tab-' + id).classList.add('active');
-  el.classList.add('active');
-}
-
-function togglePrivacy() {
-  document.querySelectorAll('.privacy-target').forEach(el => el.classList.toggle('badge-privacy'));
-}
-
-function onProviderChange() {
-  const opt = document.getElementById('providerSelect').selectedOptions[0];
-  document.getElementById('unitRate').value = opt.dataset.rate;
-  document.getElementById('effPct').value = Math.round(Number(opt.dataset.eff) * 100);
-  document.getElementById('chargeKw').value = opt.dataset.kw;
-  calcCharge();
-}
-
-function calcCharge() {
-  const cap = window.APP_CONFIG.DEFAULT_CAR.batteryKwh;
-  const s = Number(document.getElementById('socStart').value) || 0;
-  const e = Number(document.getElementById('socEnd').value) || 0;
-  const rate = Number(document.getElementById('unitRate').value) || 0;
-  const eff = (Number(document.getElementById('effPct').value) || 85) / 100;
-  const kw = Number(document.getElementById('chargeKw').value) || 2.8;
-  const disc = Number(document.getElementById('discountBaht').value) || 0;
-
-  const pctDiff = Math.max(0, e - s);
-  const netKwh = cap * (pctDiff / 100);
-  const meterKwh = netKwh / eff;
-  const cost = Math.max(0, (meterKwh * rate) - disc);
-  const totalMin = Math.round((meterKwh / kw) * 60);
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-
-  lastCalcCost = Math.ceil(cost);
-  document.getElementById('resCost').textContent = lastCalcCost.toLocaleString();
-  document.getElementById('resMeta').textContent =
-    `เข้าแบต ${netKwh.toFixed(2)} kWh • ดึงจากตู้/มิเตอร์ ${meterKwh.toFixed(2)} kWh • ≈ ${h} ชม. ${m} นาที`;
-}
-
-function copyBudget() {
-  navigator.clipboard.writeText(String(lastCalcCost));
-  alert(`คัดลอกยอด ${lastCalcCost} บาทแล้ว`);
-}
-
-function saveChargeLog() {
-  const opt = document.getElementById('providerSelect').selectedOptions[0];
-  const s = Number(document.getElementById('socStart').value);
-  const e = Number(document.getElementById('socEnd').value);
-  const eff = (Number(document.getElementById('effPct').value) || 85) / 100;
-  const cap = window.APP_CONFIG.DEFAULT_CAR.batteryKwh;
-  const meterKwh = (cap * ((e - s) / 100)) / eff;
-
-  const item = {
-    date: new Date().toISOString(),
-    provider: opt.text,
-    providerId: opt.value,
-    socStart: s,
-    socEnd: e,
-    meterKwh: Number(meterKwh.toFixed(2)),
-    cost: lastCalcCost
-  };
-
-  charges.unshift(item);
-  persistData('charges', item);
-  renderLists();
-  calcReverseBill();
-  alert('บันทึกการชาร์จเรียบร้อยแล้ว');
-}
-
-function calcReverseBill() {
-  const acUnits = charges
-    .filter(c => c.providerId && c.providerId.startsWith('home_'))
-    .reduce((sum, c) => sum + (c.meterKwh || 0), 0);
-  const billBaht = Number(document.getElementById('billBaht').value) || 0;
-  const billUnits = Number(document.getElementById('billUnits').value) || 0;
-
-  document.getElementById('sumAcUnits').textContent = acUnits.toFixed(2) + ' kWh';
-  if (billBaht > 0 && billUnits > 0) {
-    const avgRate = billBaht / billUnits;
-    const carCost = acUnits * avgRate;
-    const netHome = Math.max(0, billUnits - acUnits);
-    const diffBase = billBaht - window.APP_CONFIG.HOME_BASE_BILL;
-
-    document.getElementById('avgBillRate').textContent = avgRate.toFixed(2) + ' บาท/หน่วย';
-    document.getElementById('revCarCost').textContent = carCost.toFixed(2) + ' บาท';
-    document.getElementById('netHomeUnits').textContent = netHome.toFixed(2) + ' kWh';
-    document.getElementById('diffFromBase').textContent = (diffBase >= 0 ? '+' : '') + diffBase.toFixed(2) + ' บาท';
+  function enterDemoMode() {
+    state.isDemo = true;
+    state.user = { uid: "demo_local" };
+    showApp("Local");
+    loadData();
   }
-}
 
-async function saveMaintenance() {
-  const category = document.getElementById('maintCategory').value;
-  const cost = Number(document.getElementById('maintCost').value) || 0;
-  const odo = Number(document.getElementById('maintOdo').value) || 0;
-  const note = document.getElementById('maintNote').value || '';
-  const fileInput = document.getElementById('maintFile');
-  let fileUrl = '';
+  function showApp(badgeText) {
+    $("loginScreen").classList.add("hidden");
+    $("mainApp").classList.remove("hidden");
+    $("modeBadge").textContent = badgeText;
+    calcCharge();
+  }
 
-  if (fileInput.files.length > 0 && !isDemo && window.APP_CONFIG.GAS_URL.includes('script.google.com')) {
-    const file = fileInput.files[0];
-    const base64 = await toBase64(file);
-    try {
-      const res = await fetch(window.APP_CONFIG.GAS_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'upload',
-          secret: window.APP_CONFIG.GAS_SECRET,
-          userId: currentUser.uid,
-          category,
-          fileName: `${Date.now()}_${file.name}`,
-          mimeType: file.type,
-          base64: base64.split(',')[1]
-        })
-      });
-      const json = await res.json();
-      if (json.status === 'success') fileUrl = json.viewUrl;
-    } catch (e) {
-      alert('อัปโหลดไฟล์เข้า Drive ไม่สำเร็จ: ' + e.message);
+  function logout() {
+    if (!state.isDemo && window.firebase && firebase.apps.length) {
+      firebase.auth().signOut();
+    }
+    location.reload();
+  }
+
+  function switchTab(id, activeBtn) {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+    $(`tab-${id}`).classList.add("active");
+    activeBtn.classList.add("active");
+  }
+
+  function applyProvider(p) {
+    $("unitRate").value = p.rate;
+    $("effPct").value = Math.round(p.eff * 100);
+    $("chargeKw").value = p.kw;
+    calcCharge();
+  }
+
+  function calcCharge() {
+    const start = Number($("socStart").value) || 0;
+    const end = Number($("socEnd").value) || 0;
+    const rate = Number($("unitRate").value) || 0;
+    const eff = (Number($("effPct").value) || 85) / 100;
+    const kw = Number($("chargeKw").value) || 2.8;
+    const discount = Number($("discountBaht").value) || 0;
+
+    const netKwh = CFG.CAR.batteryKwh * (Math.max(0, end - start) / 100);
+    const meterKwh = netKwh / eff;
+    const cost = Math.max(0, meterKwh * rate - discount);
+    const mins = Math.round((meterKwh / kw) * 60);
+
+    state.lastCost = Math.ceil(cost);
+    $("resCost").textContent = `${state.lastCost.toLocaleString()} ฿`;
+    $("resMeta").textContent = `${meterKwh.toFixed(2)} kWh • ${Math.floor(mins / 60)} ชม. ${mins % 60} นาที`;
+  }
+
+  function saveCharge() {
+    const p = CFG.PROVIDERS.find((x) => x.id === $("providerSelect").value);
+    const start = Number($("socStart").value) || 0;
+    const end = Number($("socEnd").value) || 0;
+    const eff = (Number($("effPct").value) || 85) / 100;
+    const meterKwh = (CFG.CAR.batteryKwh * (Math.max(0, end - start) / 100)) / eff;
+
+    const item = {
+      date: new Date().toISOString(),
+      provider: p ? p.name : "-",
+      isHome: Boolean(p && p.isHome),
+      socStart: start,
+      socEnd: end,
+      meterKwh: Number(meterKwh.toFixed(2)),
+      cost: state.lastCost
+    };
+
+    state.charges.unshift(item);
+    persist("charges", item);
+    renderLists();
+    calcReverseBill();
+  }
+
+  function calcReverseBill() {
+    const acUnits = state.charges
+      .filter((c) => c.isHome)
+      .reduce((sum, c) => sum + (Number(c.meterKwh) || 0), 0);
+    const billBaht = Number($("billBaht").value) || 0;
+    const billUnits = Number($("billUnits").value) || 0;
+
+    $("sumAcUnits").textContent = `${acUnits.toFixed(2)} kWh`;
+    if (billBaht > 0 && billUnits > 0) {
+      const avg = billBaht / billUnits;
+      const diff = billBaht - CFG.HOME_BASE_BILL;
+      $("avgBillRate").textContent = `${avg.toFixed(2)} ฿/kWh`;
+      $("revCarCost").textContent = `${(acUnits * avg).toFixed(2)} ฿`;
+      $("netHomeUnits").textContent = `${Math.max(0, billUnits - acUnits).toFixed(2)} kWh`;
+      $("diffFromBase").textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(2)} ฿`;
     }
   }
 
-  const item = { date: new Date().toISOString(), category, cost, odo, note, fileUrl };
-  maints.unshift(item);
-  persistData('maintenance', item);
-  renderLists();
-  alert('บันทึกรายการเรียบร้อยแล้ว');
-}
+  async function saveMaintenance() {
+    const catId = $("maintCategory").value;
+    const cost = Number($("maintCost").value) || 0;
+    const odo = Number($("maintOdo").value) || 0;
+    const note = $("maintNote").value.trim();
+    const fileInput = $("maintFile");
+    let fileUrl = "";
 
-function toBase64(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.readAsDataURL(file);
-    r.onload = () => resolve(r.result);
-    r.onerror = err => reject(err);
-  });
-}
+    if (fileInput.files.length > 0 && !state.isDemo && CFG.GAS_URL) {
+      const file = fileInput.files[0];
+      const base64 = await toBase64(file);
+      try {
+        const res = await fetch(CFG.GAS_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "upload",
+            secret: CFG.GAS_SECRET,
+            userId: state.user.uid,
+            category: catId,
+            fileName: `${Date.now()}_${file.name}`,
+            mimeType: file.type,
+            base64: base64.split(",")[1]
+          })
+        });
+        const json = await res.json();
+        if (json.status === "success") fileUrl = json.viewUrl;
+      } catch (e) {
+        alert(`อัปโหลดไม่สำเร็จ: ${e.message}`);
+      }
+    }
 
-function persistData(node, item) {
-  if (isDemo || !db) {
-    localStorage.setItem('q05_' + node, JSON.stringify(node === 'charges' ? charges : maints));
-  } else {
-    db.ref(`users/${currentUser.uid}/${node}`).push(item);
-  }
-}
+    const cat = CFG.MAINT_CATEGORIES.find((c) => c.id === catId);
+    const item = {
+      date: new Date().toISOString(),
+      category: cat ? cat.label : catId,
+      cost,
+      odo,
+      note,
+      fileUrl
+    };
 
-function loadData() {
-  if (isDemo || !db) {
-    charges = JSON.parse(localStorage.getItem('q05_charges') || '[]');
-    maints = JSON.parse(localStorage.getItem('q05_maintenance') || '[]');
+    state.maints.unshift(item);
+    persist("maintenance", item);
+    $("maintCost").value = "";
+    $("maintOdo").value = "";
+    $("maintNote").value = "";
+    fileInput.value = "";
     renderLists();
-    calcReverseBill();
-  } else {
-    db.ref(`users/${currentUser.uid}/charges`).on('value', s => {
-      charges = s.val() ? Object.values(s.val()).reverse() : [];
+  }
+
+  function persist(node, item) {
+    if (state.isDemo || !state.db) {
+      const data = node === "charges" ? state.charges : state.maints;
+      localStorage.setItem(`q05_${node}`, JSON.stringify(data));
+      return;
+    }
+    state.db.ref(`users/${state.user.uid}/${node}`).push(item);
+  }
+
+  function loadData() {
+    if (state.isDemo || !state.db) {
+      state.charges = JSON.parse(localStorage.getItem("q05_charges") || "[]");
+      state.maints = JSON.parse(localStorage.getItem("q05_maintenance") || "[]");
+      renderLists();
+      calcReverseBill();
+      return;
+    }
+    state.db.ref(`users/${state.user.uid}/charges`).on("value", (snap) => {
+      state.charges = snap.val() ? Object.values(snap.val()).reverse() : [];
       renderLists();
       calcReverseBill();
     });
-    db.ref(`users/${currentUser.uid}/maintenance`).on('value', s => {
-      maints = s.val() ? Object.values(s.val()).reverse() : [];
+    state.db.ref(`users/${state.user.uid}/maintenance`).on("value", (snap) => {
+      state.maints = snap.val() ? Object.values(snap.val()).reverse() : [];
       renderLists();
     });
   }
-}
 
-function renderLists() {
-  document.getElementById('chargeHistoryList').innerHTML = charges.slice(0, 10).map(c =>
-    `<div class="list-item"><b>${c.provider}</b> (${c.socStart}% → ${c.socEnd}%)<br>${c.meterKwh} kWh • <span class="privacy-target">${c.cost} บาท</span></div>`
-  ).join('') || '<p style="font-size:0.8rem; color:var(--muted);">ยังไม่มีประวัติ</p>';
+  function renderLists() {
+    $("chargeHistoryList").innerHTML = state.charges.length
+      ? state.charges.slice(0, 10).map((c) => `
+          <div class="list-item">
+            <div>
+              <strong>${c.provider}</strong>
+              <div class="list-meta">${c.socStart}% → ${c.socEnd}% • ${c.meterKwh} kWh</div>
+            </div>
+            <strong class="privacy">${c.cost} ฿</strong>
+          </div>
+        `).join("")
+      : `<div class="empty">ยังไม่มีข้อมูล</div>`;
 
-  document.getElementById('maintHistoryList').innerHTML = maints.slice(0, 10).map(m =>
-    `<div class="list-item"><b>${m.category}</b> • ${m.cost} บาท (${m.odo} กม.)<br>${m.note} ${m.fileUrl ? `<a href="${m.fileUrl}" target="_blank" style="color:var(--accent);">[เปิดดูไฟล์]</a>` : ''}</div>`
-  ).join('') || '<p style="font-size:0.8rem; color:var(--muted);">ยังไม่มีรายการ</p>';
-}
-
-async function refreshFuelPrice() {
-  if (!window.APP_CONFIG.GAS_URL.includes('script.google.com')) {
-    alert('กรุณาใส่ GAS_URL ใน config.js ก่อนเพื่อดึงราคาน้ำมันจริง');
-    return;
+    $("maintHistoryList").innerHTML = state.maints.length
+      ? state.maints.slice(0, 10).map((m) => `
+          <div class="list-item">
+            <div>
+              <strong>${m.category}</strong>
+              <div class="list-meta">${m.odo.toLocaleString()} กม.${m.note ? ` • ${m.note}` : ""}</div>
+            </div>
+            <div style="text-align:right;">
+              <strong class="privacy">${m.cost.toLocaleString()} ฿</strong>
+              ${m.fileUrl ? `<div><a class="list-link" href="${m.fileUrl}" target="_blank" rel="noopener">ดูไฟล์</a></div>` : ""}
+            </div>
+          </div>
+        `).join("")
+      : `<div class="empty">ยังไม่มีข้อมูล</div>`;
   }
-  const res = await fetch(window.APP_CONFIG.GAS_URL);
-  const json = await res.json();
-  if (json.status === 'success') {
-    document.getElementById('fuelPriceDisplay').textContent = `${json.fuel.gasohol95} บาท/ลิตร`;
+
+  async function refreshFuelPrice() {
+    try {
+      const res = await fetch(CFG.GAS_URL);
+      const json = await res.json();
+      if (json.status === "success" && json.fuel) {
+        $("fuelPriceDisplay").textContent = `${json.fuel.gasohol95} ฿/ลิตร`;
+      }
+    } catch {
+      $("fuelPriceDisplay").textContent = "โหลดไม่สำเร็จ";
+    }
   }
-}
 
-function exportCSV() {
-  const rows = [['Date', 'Provider', 'Start%', 'End%', 'MeterKwh', 'CostBaht']];
-  charges.forEach(c => rows.push([c.date, c.provider, c.socStart, c.socEnd, c.meterKwh, c.cost]));
-  const csv = rows.map(r => r.join(',')).join('
-');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'q05_charges.csv';
-  a.click();
-}
+  function exportCSV() {
+    const header = ["Date", "Provider", "Start%", "End%", "MeterKwh", "CostBaht"];
+    const rows = state.charges.map((c) => [
+      c.date, c.provider, c.socStart, c.socEnd, c.meterKwh, c.cost
+    ]);
+    const csv = [header, ...rows].map((r) => r.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "q05_charges.csv";
+    a.click();
+  }
 
-initFirebase();
+  function toBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
