@@ -187,7 +187,7 @@
     name: CFG.CAR.name || "Changan NEVO Q05",
     plate: "",
     color: CFG.CAR.color || "Metallic Grey",
-    batteryKwh: Number(getActiveCar().batteryKwh) || 51.9,
+    batteryKwh: Number(CFG.CAR.batteryKwh) || 51.9,
     obcKw: Number(CFG.CAR.obcKw) || 7.0,
     vin: "",
     engineNo: ""
