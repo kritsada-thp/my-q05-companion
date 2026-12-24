@@ -22,7 +22,7 @@
   <!-- Login -->
   <main id="loginScreen" class="login-wrap">
     <div class="login-top">
-      <div class="login-pill">NEVO Q05 • v9.2</div>
+      <div class="login-pill">NEVO Q05 • v9.3</div>
       <h1>My Q05</h1>
       <p>AC/DC • 3-Way Bill • TCO • Maintenance & Loan</p>
     </div>
@@ -154,6 +154,19 @@
               <div id="eff5SplitSub" class="eff5-sub num">DC -% • AC -%</div>
             </div>
           </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
+            <span style="font-size:0.72rem;color:var(--muted);font-weight:600;">กราฟแนวโน้มล่าสุด</span>
+            <div class="chart-mode-seg" id="trendChartModeSeg">
+              <button type="button" class="chart-mode-btn active" data-cmode="rate">฿/kWh</button>
+              <button type="button" class="chart-mode-btn" data-cmode="costkm">฿/กม.</button>
+              <button type="button" class="chart-mode-btn" data-cmode="loss">Loss%</button>
+            </div>
+          </div>
+          <div id="interactiveTrendChart" class="svg-chart-wrap">
+            <div class="empty">รอข้อมูลการชาร์จเพื่อสร้างกราฟ</div>
+          </div>
+          <div id="interactiveChartTip" class="svg-chart-hint num">แตะจุดบนกราฟเพื่อดูรายละเอียดแต่ละรอบ</div>
         </div>
 
         <!-- Dashboard Update Card (with History) -->
@@ -632,6 +645,39 @@
           <div class="list-sub" id="reconExplain" style="margin-top:6px;"></div>
         </div>
 
+        <!-- v9.3: Meter Variance Card (Optional private comparison vs estimated real home load) -->
+        <div class="card">
+          <div class="card-title">
+            <span>เทียบค่าไฟจริง vs บิล (Meter Variance)</span>
+            <span id="mvStatusBadge" class="badge">ทางเลือก</span>
+          </div>
+          <div class="list-sub" style="margin-bottom:8px;">กรอกฐานไฟบ้านจริงตามเครื่องใช้ไฟฟ้า (kWh/เดือน) เพื่อเทียบส่วนต่างกับยอดที่ขึ้นบนบิล</div>
+          <div class="grid-2">
+            <div>
+              <label for="mvRealHomeKwh">ฐานบ้านจริงประเมิน (kWh/ด.)</label>
+              <input id="mvRealHomeKwh" type="number" step="1" min="0" style="margin-bottom:4px;" />
+            </div>
+            <div>
+              <label for="mvBillRateRef">เรทไฟอ้างอิง (฿/kWh)</label>
+              <input id="mvBillRateRef" type="number" step="0.01" min="0" style="margin-bottom:4px;" />
+            </div>
+          </div>
+          <div class="mv-grid">
+            <div class="mv-box">
+              <div class="mv-lbl">หน่วยที่ควรใช้จริง</div>
+              <div id="mvExpectedUnits" class="mv-val num">-</div>
+            </div>
+            <div class="mv-box">
+              <div class="mv-lbl">ส่วนต่างความช้า</div>
+              <div id="mvSlowPct" class="mv-val num accent">-</div>
+            </div>
+            <div class="mv-box">
+              <div class="mv-lbl">ประหยัดเพิ่ม/เดือน</div>
+              <div id="mvSavedBaht" class="mv-val num accent privacy">-</div>
+            </div>
+          </div>
+        </div>
+
         <!-- Savings Trend & Editable Bill History -->
         <div class="card">
           <div class="card-title">
@@ -905,7 +951,7 @@
         <div class="card">
           <div class="card-title">
             <span>🩺 เช็กสุขภาพระบบ (Diagnostics)</span>
-            <span id="diagVerBadge" class="badge">v9.2</span>
+            <span id="diagVerBadge" class="badge">v9.3</span>
           </div>
           <div class="row"><span>สถานะเครือข่าย / Firebase</span><strong id="diagFirebaseStatus" class="num">-</strong></div>
           <div class="row"><span>ราคาน้ำมันล่าสุด</span><strong id="diagFuelStatus" class="num">-</strong></div>
@@ -972,6 +1018,41 @@
 
   <!-- Dedicated Print / PDF Report Layout -->
   <section id="printReport"></section>
+
+    <!-- v9.3: Quick-Charge Bottom Sheet -->
+  <div id="quickAddSheet" class="sheet-backdrop hidden">
+    <div class="sheet-box">
+      <div class="sheet-handle"></div>
+      <div class="card-title" style="margin-bottom:4px;">
+        <span>⚡ บันทึกด่วน (Quick Add)</span>
+        <button id="btnCloseQuickSheet" type="button" class="btn btn-ghost btn-xs">ปิด ✕</button>
+      </div>
+      <div class="list-sub">เลือกประเภทที่ต้องการบันทึกทันทีโดยไม่ต้องหาเมนู</div>
+      <div class="sheet-grid">
+        <button id="sheetBtnAc" type="button" class="sheet-btn">
+          <span class="s-ico">🏠</span>
+          <span class="s-lbl">ชาร์จบ้าน AC</span>
+          <span class="s-sub">13A / 7kW</span>
+        </button>
+        <button id="sheetBtnDc" type="button" class="sheet-btn">
+          <span class="s-ico">⚡</span>
+          <span class="s-lbl">ชาร์จตู้ DC</span>
+          <span class="s-sub">สลิป / Loss%</span>
+        </button>
+        <button id="sheetBtnOdo" type="button" class="sheet-btn">
+          <span class="s-ico">🧭</span>
+          <span class="s-lbl">จดเลขไมล์</span>
+          <span class="s-sub">หน้าปัดรถ</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v9.3: In-App Update Banner (SW Stale-While-Revalidate notifier) -->
+  <div id="swUpdateBanner" class="update-banner hidden">
+    <span>🚀 มีเวอร์ชันใหม่พร้อมใช้งานแล้ว</span>
+    <button id="btnReloadUpdate" type="button" class="btn btn-primary btn-xs">รีเฟรชเลย</button>
+  </div>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'q05-companion-v9.2';
+const CACHE_NAME = 'q05-companion-v9.3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,7 +9,6 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  self.skipWaiting();
   e.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
   );
@@ -24,7 +23,13 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
-// Stale-While-Revalidate: เปิดหน้าแอปจาก Cache ทันที (0ms) แล้วอัปเดตไฟล์ใหม่เบื้องหลังอัตโนมัติ
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+// Stale-While-Revalidate: เสิร์ฟจากแคชทันที (0ms) แล้วอัปเดตไฟล์ใหม่เบื้องหลังอัตโนมัติ
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);

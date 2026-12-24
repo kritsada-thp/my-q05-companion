@@ -1221,3 +1221,164 @@ body.has-wallpaper label {
 .v-loss { color: var(--warn); font-weight: 700; }
 .v-loss.ok { color: var(--accent); }
 .v-loss.bad { color: var(--danger); }
+
+
+/* =========================================================
+   v9.3 Polish: Quick-Charge Bottom Sheet, Interactive SVG Chart,
+   In-App Update Banner & Meter Variance Card
+   ========================================================= */
+/* Tab fade/slide micro-interaction */
+.tab.active {
+  animation: q05FadeIn 0.18s ease-out;
+}
+@keyframes q05FadeIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Quick-Charge Bottom Sheet */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 920;
+  background: rgba(5, 7, 12, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: q05FadeOnly 0.16s ease-out;
+}
+@keyframes q05FadeOnly {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sheet-box {
+  width: 100%;
+  max-width: 520px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 26px 26px 0 0;
+  padding: 12px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.45);
+  animation: q05SlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes q05SlideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.sheet-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.35);
+  margin: 0 auto 12px;
+}
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+.sheet-btn {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 8px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.sheet-btn:active { transform: scale(0.95); }
+.sheet-btn:hover { border-color: var(--accent); }
+.sheet-btn .s-ico { font-size: 1.55rem; line-height: 1; }
+.sheet-btn .s-lbl { font-size: 0.78rem; font-weight: 600; }
+.sheet-btn .s-sub { font-size: 0.64rem; color: var(--muted); }
+
+/* Interactive SVG Trend Chart */
+.chart-mode-seg {
+  display: flex;
+  gap: 5px;
+  background: var(--input-bg);
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.chart-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.chart-mode-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.svg-chart-wrap {
+  width: 100%;
+  margin-top: 10px;
+  min-height: 130px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.svg-chart-wrap svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.svg-chart-hint {
+  font-size: 0.72rem;
+  color: var(--accent-2);
+  min-height: 18px;
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* In-App Update Banner */
+.update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 460px;
+  z-index: 950;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  color: #f8fafc;
+  font-size: 0.78rem;
+}
+
+/* Meter Variance Card */
+.mv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.mv-box {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 6px;
+  text-align: center;
+}
+.mv-lbl { font-size: 0.65rem; color: var(--muted); }
+.mv-val { font-size: 0.95rem; font-weight: 700; margin-top: 2px; }

@@ -231,6 +231,8 @@
     chargeFilter: "all",
     billMode: "verified",
     tcoIncludeLoan: false,
+    trendChartMode: "rate",
+    waitingWorker: null,
     fuelPrice: defaultSettings().fallbackFuel,
     fuelUpdatedAt: "",
     fuelSource: "fallback",
@@ -323,7 +325,24 @@
     });
     window.addEventListener("offline", updateSyncIndicator);
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker.register("./sw.js").then((reg) => {
+        if (reg.waiting) showUpdateBanner(reg.waiting);
+        reg.addEventListener("updatefound", () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener("statechange", () => {
+            if (nw.state === "installed" && navigator.serviceWorker.controller) {
+              showUpdateBanner(nw);
+            }
+          });
+        });
+      }).catch(() => {});
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (refreshing) return;
+        refreshing = true;
+        location.reload();
+      });
     }
   }
 
@@ -893,10 +912,73 @@
 
     if ($("btnNavQuickAdd")) {
       $("btnNavQuickAdd").addEventListener("click", () => {
+        $("quickAddSheet").classList.remove("hidden");
+      });
+    }
+    if ($("btnCloseQuickSheet")) {
+      $("btnCloseQuickSheet").addEventListener("click", () => $("quickAddSheet").classList.add("hidden"));
+    }
+    if ($("quickAddSheet")) {
+      $("quickAddSheet").addEventListener("click", (e) => {
+        if (e.target === $("quickAddSheet")) $("quickAddSheet").classList.add("hidden");
+      });
+    }
+    if ($("sheetBtnAc")) {
+      $("sheetBtnAc").addEventListener("click", () => {
+        $("quickAddSheet").classList.add("hidden");
         resetChargeForm();
+        setChargeMode("home");
         switchTab("charge");
       });
     }
+    if ($("sheetBtnDc")) {
+      $("sheetBtnDc").addEventListener("click", () => {
+        $("quickAddSheet").classList.add("hidden");
+        resetChargeForm();
+        setChargeMode("dc");
+        switchTab("charge");
+      });
+    }
+    if ($("sheetBtnOdo")) {
+      $("sheetBtnOdo").addEventListener("click", () => {
+        $("quickAddSheet").classList.add("hidden");
+        switchTab("home");
+        setTimeout(() => {
+          $("dashOdo").focus();
+          $("dashOdo").scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 180);
+      });
+    }
+    if ($("btnReloadUpdate")) {
+      $("btnReloadUpdate").addEventListener("click", () => {
+        if (state.waitingWorker) {
+          state.waitingWorker.postMessage({ type: "SKIP_WAITING" });
+        } else {
+          location.reload();
+        }
+      });
+    }
+    if ($("trendChartModeSeg")) {
+      $("trendChartModeSeg").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-cmode]");
+        if (!btn) return;
+        state.trendChartMode = btn.dataset.cmode;
+        document.querySelectorAll("#trendChartModeSeg .chart-mode-btn").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        renderInteractiveTrendChart();
+      });
+    }
+    ["mvRealHomeKwh", "mvBillRateRef"].forEach((id) => {
+      if ($(id)) {
+        $(id).addEventListener("input", () => {
+          if (id === "mvRealHomeKwh") {
+            localStorage.setItem(prefKey("mv_real_home"), $(id).value || "");
+          }
+          renderMeterVarianceCard();
+        });
+      }
+    });
     if ($("chkExcludeBadDiff")) {
       $("chkExcludeBadDiff").addEventListener("change", renderVendorAnalytics);
     }
@@ -3520,7 +3602,7 @@
     a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
     a.download = isAutoPreRestore
       ? `my-q05-auto-safety-backup-${todayISO()}.json`
-      : `my-q05-v9.2-backup-${todayISO()}.json`;
+      : `my-q05-v9.3-backup-${todayISO()}.json`;
     a.click();
     if (!isAutoPreRestore) toast("ดาวน์โหลดไฟล์สำรองข้อมูล JSON แล้ว");
   }
@@ -4007,12 +4089,162 @@
       : `<tr><td colspan="6" class="empty">รอข้อมูลการชาร์จที่ยืนยัน % แบต${excludeBad ? " (Diff % < 0%)" : ""}</td></tr>`;
   }
 
+
+  // --- v9.3: In-App Update Banner ---
+  function showUpdateBanner(worker) {
+    state.waitingWorker = worker;
+    if ($("swUpdateBanner")) $("swUpdateBanner").classList.remove("hidden");
+  }
+
+  // --- v9.3: Interactive SVG Trend Chart (฿/kWh | ฿/กม. | Loss%) ---
+  function renderInteractiveTrendChart() {
+    const wrap = $("interactiveTrendChart");
+    const tip = $("interactiveChartTip");
+    if (!wrap) return;
+
+    const mode = state.trendChartMode || "rate";
+    const homeRef = getLatestHomeRate("normal");
+    const kwh100 = Number(state.dash.kwh100) || CFG.EV_KWH_PER_100KM;
+    const kmPerKwh = kwh100 > 0 ? (100 / kwh100) : 7.4;
+
+    const raw = state.charges.slice(0, 8).reverse();
+    const pts = [];
+    raw.forEach((c, idx) => {
+      const meter = Number(c.meterKwh) || 0;
+      const net = Number(c.netKwh) || 0;
+      if (meter <= 0) return;
+      const cost = c.isHome ? (meter * homeRef) : (Number(c.cost) || 0);
+      const rate = cost / meter;
+      const costKm = kmPerKwh > 0 ? (rate / kmPerKwh) : 0;
+      const verified = c.socVerified !== false && net > 0 && (Number(c.socEnd) - Number(c.socStart)) > 0;
+      const loss = verified ? (((meter - net) / meter) * 100) : null;
+
+      let val = rate;
+      let unit = "฿/kWh";
+      if (mode === "costkm") { val = costKm; unit = "฿/กม."; }
+      else if (mode === "loss") {
+        if (loss === null || loss < 0) return;
+        val = loss;
+        unit = "%";
+      }
+      pts.push({
+        label: (c.dateStr || (c.date || "").slice(0, 10)).slice(5) || `#${idx + 1}`,
+        provider: c.provider || (c.isHome ? "AC บ้าน" : "DC"),
+        val: Number(val.toFixed(2)),
+        unit
+      });
+    });
+
+    if (pts.length < 2) {
+      wrap.innerHTML = `<div class="empty">ต้องมีข้อมูลอย่างน้อย 2 รอบเพื่อวาดกราฟแนวโน้ม</div>`;
+      if (tip) tip.textContent = mode === "loss" ? "บันทึกรอบชาร์จที่ยืนยัน % แบตเพิ่มเพื่อดูกราฟ Loss%" : "บันทึกรอบชาร์จเพิ่มเพื่อดูกราฟแนวโน้ม";
+      return;
+    }
+
+    const W = 320, H = 128, padL = 28, padR = 16, padT = 18, padB = 26;
+    const vals = pts.map((p) => p.val);
+    let minV = Math.min(...vals);
+    let maxV = Math.max(...vals);
+    if (maxV - minV < 0.2) { minV = Math.max(0, minV - 0.5); maxV = maxV + 0.5; }
+    else { const pad = (maxV - minV) * 0.18; minV = Math.max(0, minV - pad); maxV = maxV + pad; }
+
+    const xAt = (i) => padL + (pts.length === 1 ? (W - padL - padR) / 2 : (i / (pts.length - 1)) * (W - padL - padR));
+    const yAt = (v) => padT + (1 - ((v - minV) / (maxV - minV))) * (H - padT - padB);
+
+    const lineD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(p.val).toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${xAt(pts.length - 1).toFixed(1)},${(H - padB).toFixed(1)} L${xAt(0).toFixed(1)},${(H - padB).toFixed(1)} Z`;
+
+    const color = mode === "costkm" ? "var(--accent)" : (mode === "loss" ? "var(--warn)" : "var(--accent-2)");
+    const circles = pts.map((p, i) => `
+      <g class="svg-pt" data-pt-idx="${i}" style="cursor:pointer;">
+        <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.val).toFixed(1)}" r="10" fill="transparent" />
+        <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.val).toFixed(1)}" r="4" fill="${color}" stroke="var(--bg)" stroke-width="1.5" />
+        <text x="${xAt(i).toFixed(1)}" y="${(H - 8).toFixed(1)}" text-anchor="middle" fill="var(--muted)" font-size="9">${escapeHtml(p.label)}</text>
+      </g>
+    `).join("");
+
+    wrap.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="กราฟแนวโน้ม">
+        <defs>
+          <linearGradient id="q05ChartGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${color}" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="${color}" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--border)" stroke-dasharray="3,3"/>
+        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="var(--border)"/>
+        <text x="${padL - 4}" y="${padT + 3}" text-anchor="end" fill="var(--muted)" font-size="9">${maxV.toFixed(1)}</text>
+        <text x="${padL - 4}" y="${H - padB + 3}" text-anchor="end" fill="var(--muted)" font-size="9">${minV.toFixed(1)}</text>
+        <path d="${areaD}" fill="url(#q05ChartGrad)" />
+        <path d="${lineD}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        ${circles}
+      </svg>
+    `;
+
+    const lastPt = pts[pts.length - 1];
+    if (tip) tip.textContent = `ล่าสุด (${lastPt.label} • ${lastPt.provider}): ${lastPt.val} ${lastPt.unit}`;
+
+    wrap.querySelectorAll(".svg-pt").forEach((g) => {
+      g.addEventListener("click", () => {
+        const pt = pts[Number(g.dataset.ptIdx)];
+        if (pt && tip) tip.textContent = `${pt.label} • ${pt.provider}: ${pt.val} ${pt.unit}`;
+      });
+    });
+  }
+
+  // --- v9.3: Meter Variance Card (Real Home Load vs Billed Units) ---
+  function renderMeterVarianceCard() {
+    const inpHome = $("mvRealHomeKwh");
+    const inpRate = $("mvBillRateRef");
+    if (!inpHome || !inpRate) return;
+
+    if (!inpHome.value) {
+      const saved = localStorage.getItem(prefKey("mv_real_home"));
+      if (saved) inpHome.value = saved;
+    }
+
+    const billUnits = Number($("billUnits").value) || 0;
+    const billBaht = Number($("billBaht").value) || 0;
+    const billDateStr = $("billDate").value;
+    const acUnits = getChargesForBillCycle(billDateStr)
+      .filter((c) => c.isHome)
+      .reduce((s, c) => s + (Number(c.meterKwh) || 0), 0);
+
+    const calcRate = (billBaht > 0 && billUnits > 0) ? (billBaht / billUnits) : getLatestHomeRate("normal");
+    if (!inpRate.value || document.activeElement !== inpRate) {
+      if (!inpRate.value) inpRate.value = calcRate.toFixed(2);
+    }
+
+    const realHome = Number(inpHome.value) || 0;
+    const refRate = Number(inpRate.value) || calcRate;
+
+    if (realHome <= 0 || billUnits <= 0) {
+      $("mvExpectedUnits").textContent = "-";
+      $("mvSlowPct").textContent = "-";
+      $("mvSavedBaht").textContent = "-";
+      $("mvStatusBadge").textContent = "รอกรอกค่า";
+      return;
+    }
+
+    const expectedTotal = realHome + acUnits;
+    const missingUnits = expectedTotal - billUnits;
+    const slowPct = expectedTotal > 0 ? ((missingUnits / expectedTotal) * 100) : 0;
+    const savedBaht = Math.round(missingUnits * refRate);
+
+    $("mvExpectedUnits").textContent = `${Math.round(expectedTotal)} หน่วย`;
+    $("mvSlowPct").textContent = `${slowPct >= 0 ? "-" : "+"}${Math.abs(slowPct).toFixed(1)}%`;
+    $("mvSavedBaht").textContent = `${savedBaht >= 0 ? "+" : ""}${savedBaht.toLocaleString()} ฿`;
+    $("mvStatusBadge").textContent = missingUnits > 0 ? "หมุนช้ากว่าจริง" : "ปกติ/สูงกว่าฐาน";
+  }
+
   function renderAll() {
     updateFuelUI();
     renderDashHistory();
     renderAcDcSummary();
     renderFiveSessionCard();
+    renderInteractiveTrendChart();
     renderVendorAnalytics();
+    renderMeterVarianceCard();
     calcReverseBill();
     renderLifetimeStats();
     renderSavingsTrend();
@@ -4045,7 +4277,7 @@
     const csv = [header, ...rows].map((r) => r.join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
-    a.download = `q05_charges_v9.2_${todayISO()}.csv`;
+    a.download = `q05_charges_v9.3_${todayISO()}.csv`;
     a.click();
   }
 

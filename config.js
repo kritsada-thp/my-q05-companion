@@ -1,6 +1,6 @@
 window.APP_CONFIG = {
   APP_NAME: "My Q05",
-  VERSION: "9.2",
+  VERSION: "9.3",
 
   FIREBASE: {
     apiKey: "AIzaSyCyKmU3t-MT2Sh440PJ2nY6v822l-TYsMo",
